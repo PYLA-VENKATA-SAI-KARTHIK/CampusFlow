@@ -177,7 +177,10 @@ async def test_drive_published_enqueues_email_for_eligible_students_only(
     assert create_resp.status_code == 201
     drive_id = create_resp.json()["id"]
 
-    assert len(mock_tasks.get_tasks()) == 0
+    # Creating a drive enqueues DRIVE_CREATED email tasks for eligible students only
+    created_tasks = [t for t in mock_tasks.get_tasks() if t["payload"]["notification_type"] == "DRIVE_CREATED"]
+    assert len(created_tasks) == 2
+    mock_tasks.clear()
 
     # 2. Transition DRAFT -> PUBLISHED
     pub_resp = await async_client.post(

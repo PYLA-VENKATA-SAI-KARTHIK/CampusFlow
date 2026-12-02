@@ -86,6 +86,41 @@ class PlacementDriveService:
         )
         self.audit_repo.add(audit_log)
 
+    async def _dispatch_drive_notifications(
+        self,
+        drive: PlacementDrive,
+        criteria_dict: dict,
+        company_name: str,
+        notif_type: str,
+        notif_title: str,
+        notif_body: str,
+    ) -> None:
+        """Dispatch in-app, push, and email notifications to all active eligible students."""
+        if not self.dispatcher:
+            return
+        try:
+            active_profiles = await self.student_repo.list_all_active_profiles()
+            items = []
+            for profile in active_profiles:
+                if criteria_dict:
+                    is_eligible, _ = EligibilityService.evaluate(profile, criteria_dict)
+                    if not is_eligible:
+                        continue
+                items.append({
+                    "user_id": profile.user_id,
+                    "title": notif_title,
+                    "body": notif_body,
+                    "notification_type": notif_type,
+                    "reference_id": drive.id,
+                    "reference_type": "DRIVE",
+                    "send_push": True,
+                    "send_email": True,
+                })
+            if items:
+                await self.dispatcher.dispatch_bulk_notifications(items)
+        except Exception as e:
+            logger.error("Failed to dispatch %s notifications for drive %s: %s", notif_type, drive.id, e)
+
     async def create_drive(self, data: PlacementDriveCreate, user_id: UUID | str) -> PlacementDrive:
         if isinstance(user_id, str):
             user_id = UUID(user_id)
@@ -125,7 +160,19 @@ class PlacementDriveService:
         )
 
         await self.drive_repo.session.commit()
-        return await self.get_drive(drive.id)
+        created_drive = await self.get_drive(drive.id)
+
+        company_name = created_drive.company.name if created_drive.company else "Campus Placement"
+        await self._dispatch_drive_notifications(
+            drive=created_drive,
+            criteria_dict=criteria.criteria or {},
+            company_name=company_name,
+            notif_type="DRIVE_CREATED",
+            notif_title=f"New Placement Drive: {created_drive.title}",
+            notif_body=f"{company_name} has posted a new placement drive for {created_drive.job_role or 'a role'}. Check eligibility and stay tuned for registration.",
+        )
+
+        return created_drive
 
     async def get_drive(self, drive_id: UUID, current_user_id: UUID | None = None, is_student: bool = False) -> PlacementDrive:
         drive = await self.drive_repo.get_by_id(drive_id)
@@ -237,7 +284,19 @@ class PlacementDriveService:
         )
 
         await self.drive_repo.session.commit()
-        return await self.get_drive(drive.id)
+        created_drive = await self.get_drive(drive.id)
+
+        company_name = created_drive.company.name if created_drive.company else "Campus Placement"
+        await self._dispatch_drive_notifications(
+            drive=created_drive,
+            criteria_dict=criteria.criteria or {},
+            company_name=company_name,
+            notif_type="DRIVE_CREATED",
+            notif_title=f"New Placement Drive: {created_drive.title}",
+            notif_body=f"{company_name} has posted a new placement drive for {created_drive.job_role or 'a role'}. Check eligibility and stay tuned for registration.",
+        )
+
+        return created_drive
 
     async def update_drive_status(
         self, drive_id: UUID, data: PlacementDriveStatusUpdate, user_id: UUID | str
@@ -301,41 +360,22 @@ class PlacementDriveService:
         if (
             new_status in ("PUBLISHED", "REGISTRATION_OPEN")
             and current_status != new_status
-            and self.dispatcher
         ):
-            try:
-                # Query all active candidate profiles in the portal
-                active_profiles = await self.student_repo.list_all_active_profiles()
-
-                items = []
-                notif_type = "REGISTRATION_OPEN" if new_status == "REGISTRATION_OPEN" else "DRIVE_PUBLISHED"
-                notif_title = f"Registration Open: {drive_title}" if new_status == "REGISTRATION_OPEN" else f"New Placement Drive: {drive_title}"
-                notif_body = (
-                    f"{company_name} is hiring for {job_role}. Registration is now open! Check your eligibility and register before the deadline."
-                    if new_status == "REGISTRATION_OPEN"
-                    else f"{company_name} is hiring for {job_role}. Check your eligibility and register before the deadline."
-                )
-                for profile in active_profiles:
-                    # If criteria exists, evaluate student eligibility
-                    if criteria_dict:
-                        is_eligible, _ = EligibilityService.evaluate(profile, criteria_dict)
-                        if not is_eligible:
-                            continue
-
-                    items.append({
-                        "user_id": profile.user_id,
-                        "title": notif_title,
-                        "body": notif_body,
-                        "notification_type": notif_type,
-                        "reference_id": drive.id,
-                        "reference_type": "DRIVE",
-                        "send_push": True,
-                        "send_email": True,
-                    })
-                if items:
-                    await self.dispatcher.dispatch_bulk_notifications(items)
-            except Exception as e:
-                logger.error("Failed to dispatch %s notifications for drive %s: %s", notif_type, drive.id, e)
+            notif_type = "REGISTRATION_OPEN" if new_status == "REGISTRATION_OPEN" else "DRIVE_PUBLISHED"
+            notif_title = f"Registration Open: {drive_title}" if new_status == "REGISTRATION_OPEN" else f"New Placement Drive: {drive_title}"
+            notif_body = (
+                f"{company_name} is hiring for {job_role}. Registration is now open! Check your eligibility and register before the deadline."
+                if new_status == "REGISTRATION_OPEN"
+                else f"{company_name} is hiring for {job_role}. Check your eligibility and register before the deadline."
+            )
+            await self._dispatch_drive_notifications(
+                drive=drive,
+                criteria_dict=criteria_dict,
+                company_name=company_name,
+                notif_type=notif_type,
+                notif_title=notif_title,
+                notif_body=notif_body,
+            )
 
         return await self.get_drive(drive.id)
 
