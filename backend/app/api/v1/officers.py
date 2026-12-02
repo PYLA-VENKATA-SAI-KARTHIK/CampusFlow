@@ -35,7 +35,7 @@ async def list_students(
     min_cgpa: float | None = None,
     search: str | None = None,
     page: int = Query(1, ge=1),
-    page_size: int = Query(20, ge=1, le=100),
+    page_size: int = Query(20, ge=1, le=2000),
 ) -> PaginatedResponse[StudentProfileResponse]:
     """List all student profiles. Restricted to OFFICER and ADMIN."""
     skip = (page - 1) * page_size

@@ -43,6 +43,8 @@ export const OfficerAssessmentsPage: React.FC = () => {
   // Assign Modal
   const [assigningAssessment, setAssigningAssessment] = useState<AssessmentSummary | null>(null);
   const [students, setStudents] = useState<any[]>([]);
+  const [studentSearch, setStudentSearch] = useState<string>('');
+  const [loadingStudents, setLoadingStudents] = useState(false);
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const [dueDate, setDueDate] = useState<string>('');
   const [assigning, setAssigning] = useState(false);
@@ -122,14 +124,27 @@ export const OfficerAssessmentsPage: React.FC = () => {
   const openAssignModal = async (assessment: AssessmentSummary) => {
     setAssigningAssessment(assessment);
     setSelectedStudentIds([]);
+    setStudentSearch('');
     setDueDate('');
     setAssignSuccess(null);
     setAssignError(null);
+    setLoadingStudents(true);
     try {
-      const res = await apiClient.get('/officers/students', { params: { page_size: 100 } });
-      setStudents(res.data.items || []);
+      const allStudents: any[] = [];
+      let page = 1;
+      let hasNext = true;
+      while (hasNext) {
+        const res = await apiClient.get('/officers/students', { params: { page, page_size: 1000 } });
+        const items = res.data.items || [];
+        allStudents.push(...items);
+        hasNext = Boolean(res.data.has_next) && items.length > 0;
+        page += 1;
+      }
+      setStudents(allStudents);
     } catch {
       setStudents([]);
+    } finally {
+      setLoadingStudents(false);
     }
   };
 
@@ -156,11 +171,23 @@ export const OfficerAssessmentsPage: React.FC = () => {
     }
   };
 
+  const filteredStudents = students.filter((st) => {
+    const q = studentSearch.trim().toLowerCase();
+    if (!q) return true;
+    const name = (st.user?.full_name || st.full_name || '').toLowerCase();
+    const roll = (st.roll_number || '').toLowerCase();
+    const branch = (st.branch_code || '').toLowerCase();
+    const email = (st.user?.email || st.email || st.personal_email || '').toLowerCase();
+    return name.includes(q) || roll.includes(q) || branch.includes(q) || email.includes(q);
+  });
+
   const toggleSelectAllStudents = () => {
-    if (selectedStudentIds.length === students.length) {
-      setSelectedStudentIds([]);
+    const targetIds = filteredStudents.map((s) => s.user_id);
+    const allSelected = targetIds.length > 0 && targetIds.every((id) => selectedStudentIds.includes(id));
+    if (allSelected) {
+      setSelectedStudentIds((prev) => prev.filter((id) => !targetIds.includes(id)));
     } else {
-      setSelectedStudentIds(students.map((s) => s.user_id));
+      setSelectedStudentIds((prev) => Array.from(new Set([...prev, ...targetIds])));
     }
   };
 
@@ -649,42 +676,61 @@ export const OfficerAssessmentsPage: React.FC = () => {
                   <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
                     Select Students ({selectedStudentIds.length} of {students.length} selected)
                   </label>
-                  {students.length > 0 && (
+                  {filteredStudents.length > 0 && (
                     <button
                       type="button"
                       onClick={toggleSelectAllStudents}
                       className="text-xs font-bold text-indigo-600 hover:text-indigo-800"
                     >
-                      {selectedStudentIds.length === students.length ? 'Deselect All' : 'Select All'}
+                      {filteredStudents.every((s) => selectedStudentIds.includes(s.user_id))
+                        ? 'Deselect All'
+                        : studentSearch.trim()
+                          ? `Select All (${filteredStudents.length})`
+                          : 'Select All'}
                     </button>
                   )}
                 </div>
 
+                <input
+                  type="text"
+                  value={studentSearch}
+                  onChange={(e) => setStudentSearch(e.target.value)}
+                  placeholder="Search by name, roll number, branch, or email..."
+                  className="w-full mb-2 px-3 py-2 text-xs font-medium bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                />
+
                 <div className="max-h-56 overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100 bg-slate-50/50">
-                  {students.length === 0 ? (
-                    <div className="p-4 text-center text-xs text-slate-400">No active students found.</div>
+                  {loadingStudents ? (
+                    <div className="p-4 text-center text-xs text-slate-400">Loading all students...</div>
+                  ) : filteredStudents.length === 0 ? (
+                    <div className="p-4 text-center text-xs text-slate-400">No matching students found.</div>
                   ) : (
-                    students.map((st) => (
-                      <label
-                        key={st.user_id}
-                        className="flex items-center space-x-3 p-2.5 hover:bg-white cursor-pointer transition"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={selectedStudentIds.includes(st.user_id)}
-                          onChange={() => toggleStudent(st.user_id)}
-                          className="rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4"
-                        />
-                        <div className="flex-1 overflow-hidden">
-                          <div className="text-xs font-bold text-slate-800 truncate">
-                            {st.full_name} ({st.roll_number || 'N/A'})
+                    filteredStudents.map((st) => {
+                      const fullName = st.user?.full_name || st.full_name || 'Student';
+                      const email = st.user?.email || st.email || st.personal_email || `${st.roll_number}@klu.ac.in`;
+                      return (
+                        <label
+                          key={st.user_id}
+                          className="flex items-center space-x-3 p-2.5 hover:bg-white cursor-pointer transition"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selectedStudentIds.includes(st.user_id)}
+                            onChange={() => toggleStudent(st.user_id)}
+                            className="rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4"
+                          />
+                          <div className="flex-1 overflow-hidden">
+                            <div className="text-xs font-bold text-slate-800 truncate">
+                              {fullName} ({st.roll_number || 'N/A'})
+                            </div>
+                            <div className="text-[10px] text-slate-500 font-semibold truncate">
+                              {st.branch_code || 'General'} &bull; {email}
+                              {st.cgpa != null ? ` \u2022 CGPA ${Number(st.cgpa).toFixed(2)}` : ''}
+                            </div>
                           </div>
-                          <div className="text-[10px] text-slate-500 font-semibold truncate">
-                            {st.branch_code || 'General'} &bull; {st.email}
-                          </div>
-                        </div>
-                      </label>
-                    ))
+                        </label>
+                      );
+                    })
                   )}
                 </div>
               </div>
