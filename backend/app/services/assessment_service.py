@@ -305,7 +305,7 @@ class AssessmentService:
                 detail="Questions can only be added to assessments in DRAFT status.",
             )
 
-        existing_questions = await self.assessment_repo.list_questions_for_assessment(assessment_id)
+        existing_questions = await self.assessment_repo.get_questions_for_assessment(assessment_id)
         start_seq = len(existing_questions)
 
         from app.services.question_generator import generate_assessment_mcqs
