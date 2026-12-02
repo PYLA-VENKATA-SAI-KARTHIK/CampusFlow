@@ -19,13 +19,14 @@ from app.core.config import Settings, get_settings
 logger = logging.getLogger(__name__)
 
 _task_semaphore: asyncio.Semaphore | None = None
+_background_tasks: set[asyncio.Task[Any]] = set()
 
 
 def _get_task_semaphore() -> asyncio.Semaphore:
     global _task_semaphore
     if _task_semaphore is None:
-        # 20 concurrent background workers for high-throughput batching (~20-25 emails/sec)
-        _task_semaphore = asyncio.Semaphore(20)
+        # 4 concurrent background workers to avoid Gmail SMTP & DB pool throttling
+        _task_semaphore = asyncio.Semaphore(4)
     return _task_semaphore
 
 
@@ -86,9 +87,11 @@ class MockCloudTasksService:
         # In development / mock mode, process in background without blocking the HTTP request
         if os.getenv("APP_ENV") != "testing":
             try:
-                asyncio.create_task(self._process_mock_task(payload))
+                task = asyncio.create_task(self._process_mock_task(payload))
+                _background_tasks.add(task)
+                task.add_done_callback(_background_tasks.discard)
             except Exception as e:
-                logger.debug("MockCloudTasksService background processing note: %s", e)
+                logger.error("MockCloudTasksService background task scheduling error: %s", e)
 
         return task_path
 

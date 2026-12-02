@@ -64,7 +64,18 @@ def get_drive_service(
     drive_repo = PlacementDriveRepository(session)
     audit_repo = AuditLogRepository(session)
     student_repo = StudentProfileRepository(session)
-    return PlacementDriveService(drive_repo, audit_repo, student_repo, dispatcher=dispatcher)
+    reg_repo = DriveRegistrationRepository(session)
+    stage_repo = PlacementStageRepository(session)
+    assignment_repo = StageAssignmentRepository(session)
+    return PlacementDriveService(
+        drive_repo,
+        audit_repo,
+        student_repo,
+        dispatcher=dispatcher,
+        reg_repo=reg_repo,
+        stage_repo=stage_repo,
+        assignment_repo=assignment_repo,
+    )
 
 
 def get_registration_service(
