@@ -196,7 +196,13 @@ class AssessmentRepository:
                 AssessmentAssignment.student_user_id == student_user_id,
             )
             .options(
-                selectinload(AssessmentAssignment.assessment).selectinload(Assessment.questions),
+                selectinload(AssessmentAssignment.assessment)
+                .selectinload(Assessment.questions)
+                .selectinload(AssessmentQuestion.topic),
+                selectinload(AssessmentAssignment.assessment).selectinload(Assessment.category),
+                selectinload(AssessmentAssignment.assessment).selectinload(Assessment.topic),
+                selectinload(AssessmentAssignment.assessment).selectinload(Assessment.role),
+                selectinload(AssessmentAssignment.assessment).selectinload(Assessment.placement_drive),
                 selectinload(AssessmentAssignment.student),
                 selectinload(AssessmentAssignment.attempts).selectinload(AssessmentAttempt.result),
             )
@@ -209,7 +215,13 @@ class AssessmentRepository:
             select(AssessmentAssignment)
             .where(AssessmentAssignment.id == assignment_id)
             .options(
-                selectinload(AssessmentAssignment.assessment).selectinload(Assessment.questions),
+                selectinload(AssessmentAssignment.assessment)
+                .selectinload(Assessment.questions)
+                .selectinload(AssessmentQuestion.topic),
+                selectinload(AssessmentAssignment.assessment).selectinload(Assessment.category),
+                selectinload(AssessmentAssignment.assessment).selectinload(Assessment.topic),
+                selectinload(AssessmentAssignment.assessment).selectinload(Assessment.role),
+                selectinload(AssessmentAssignment.assessment).selectinload(Assessment.placement_drive),
                 selectinload(AssessmentAssignment.student),
                 selectinload(AssessmentAssignment.attempts).selectinload(AssessmentAttempt.result),
             )
