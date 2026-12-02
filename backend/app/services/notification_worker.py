@@ -50,7 +50,14 @@ class NotificationWorkerService:
         self.registration_repo = registration_repo or DriveRegistrationRepository(session=session)
         self.push_repo = push_repo or PushSubscriptionRepository(session=session)
         self.push_sender = push_sender or get_push_sender_service()
-        self.email_service = email_service or get_email_service()
+        if email_service is not None:
+            self.email_service: EmailService | None = email_service
+        else:
+            try:
+                self.email_service = get_email_service()
+            except Exception as email_init_err:
+                logger.error("Email service initialization failed (in-app notifications will still proceed): %s", email_init_err)
+                self.email_service = None
 
     async def process_notification_task(
         self,
